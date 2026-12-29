@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fbfaf6">
+  <title>أمن وسرية الحاسب · أفلام المراجعة</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <img src="mark.svg" width="44" height="48" alt="">
+    <div class="brand"><h1>أمن وسرية الحاسب</h1><span dir="ltr">COMP323</span></div>
+    <button id="saved" aria-pressed="false"><i data-i="heart"></i><span>المفضلة</span></button>
+    <button id="settings" class="icon" aria-label="إعدادات المشاهدة والاختصارات" title="إعدادات المشاهدة والاختصارات"><i data-i="gear"></i></button>
+  </div>
+</header>
+<main class="wrap">
+  <nav aria-label="تصفية الأفلام حسب الفصل">
+    <strong>الفصول</strong>
+    <div id="chapters"></div>
+    <button id="jump"><i data-i="pin"></i>راجع التفويض</button>
+  </nav>
+  <div id="empty" hidden><h2>لم تضف أفلامًا إلى المفضلة بعد</h2><p>اضغط على القلب بجانب عنوان الفيلم لحفظه هنا.</p><button id="back">عودة إلى الأفلام</button></div>
+  <div id="layout">
+    <section aria-labelledby="title">
+      <div id="stage">
+        <video id="film" dir="ltr" playsinline preload="metadata"></video>
+        <button id="start"><i data-i="play"></i><span></span></button>
+        <span id="length" dir="ltr"></span>
+        <button id="retry" hidden>تعذّر تحميل الفيلم. أعد المحاولة</button>
+      </div>
+      <div class="controls">
+        <button class="icon" id="rewind" aria-label="رجوع عشر ثوانٍ" title="رجوع عشر ثوانٍ"><i data-i="rewind"></i></button>
+        <button class="icon" id="forward" aria-label="تقديم عشر ثوانٍ" title="تقديم عشر ثوانٍ"><i data-i="forward"></i></button>
+        <label class="speed"><select id="speed" aria-label="سرعة التشغيل" dir="ltr">
+          <option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>1.75×</option><option>2×</option>
+        </select><i data-i="down"></i></label>
+        <button id="cc" class="icon" title="النص المصاحب" aria-label="النص المصاحب" aria-pressed="false" hidden><i data-i="cc"></i></button>
+        <button id="full" class="icon" aria-label="ملء الشاشة" title="ملء الشاشة"><i data-i="full"></i></button>
+        <button id="auto" role="switch" aria-checked="false" aria-label="تشغيل الفيلم التالي تلقائيًا"><span class="switch"></span><span>تشغيل تلقائي</span></button>
+      </div>
+      <div class="info">
+        <h2 id="title"></h2>
+        <button id="heart" class="icon" aria-label="المفضلة" title="المفضلة"><i data-i="heart"></i></button>
+        <button id="share" class="icon" aria-label="مشاركة رابط الفيلم" title="مشاركة رابط الفيلم"><i data-i="share"></i></button>
+      </div>
+      <p id="question"></p>
+      <div class="actions">
+        <button id="done"><i data-i="check"></i><span>شاهدته</span></button>
+        <button id="next">الفيلم التالي<i data-i="left"></i></button>
+      </div>
+    </section>
+    <aside aria-labelledby="topic">
+      <div class="asideTop"><span id="label"></span><span id="total"></span></div>
+      <h2 id="topic"></h2>
+      <div id="queue"></div>
+      <details id="soon"><summary></summary><ul></ul></details>
+      <button id="later"><span><small></small><strong></strong></span><i data-i="left"></i></button>
+      <div class="progress"><span>تقدّمك في المقرر</span><span id="count"></span><progress aria-label="الأفلام المكتملة"></progress></div>
+    </aside>
+  </div>
+</main>
+<dialog id="options" aria-labelledby="optionsTitle">
+  <form method="dialog"><h2 id="optionsTitle">إعدادات المشاهدة</h2><button class="icon" aria-label="إغلاق"><i data-i="close"></i></button></form>
+  <p id="storage">يحفظ هذا المتصفح تقدّمك ومفضّلتك على هذا الجهاز.</p>
+  <details><summary>اختصارات لوحة المفاتيح</summary>
+    <dl><dt>تشغيل وإيقاف</dt><dd><kbd>K</kbd> أو المسافة</dd><dt>رجوع وتقديم عشر ثوانٍ</dt><dd dir="ltr"><kbd>←</kbd> <kbd>→</kbd></dd><dt>ملء الشاشة</dt><dd><kbd>F</kbd></dd><dt>كتم الصوت</dt><dd><kbd>M</kbd></dd><dt>النص المصاحب</dt><dd><kbd>C</kbd></dd></dl>
+  </details>
+  <button id="reset">مسح تقدّم المشاهدة</button>
+  <div id="confirm" hidden><p>هل تريد مسح مواضع التوقف وعلامات المشاهدة؟ ستبقى المفضلة.</p><button id="erase">نعم، امسح التقدّم</button><button id="cancel">إلغاء</button></div>
+</dialog>
+<dialog id="link" aria-labelledby="linkTitle"><form method="dialog"><h2 id="linkTitle">رابط الفيلم</h2><button class="icon" aria-label="إغلاق"><i data-i="close"></i></button></form><input dir="ltr" readonly aria-label="رابط الفيلم"></dialog>
+<div id="notice" role="status"></div>
+<noscript>فعّل جافاسكربت لعرض أفلام المراجعة.</noscript>
+</body>
+</html>

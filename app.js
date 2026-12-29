@@ -1,0 +1,293 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const paths = {
+  heart:'M20.8 4.8a5.6 5.6 0 0 0-7.9 0l-.9.9-.9-.9a5.6 5.6 0 0 0-7.9 7.9l8.8 8.5 8.8-8.5a5.6 5.6 0 0 0 0-7.9Z',
+  gear:'M10 2h4l.7 2.6 2 .9 2.5-1.2 2.2 3.4-2 2.1.1 2.3 2.2 1.9-1.8 3.6-2.8-.7-1.9 1.5-.4 3H9.2l-.4-3-1.9-1.5-2.8.7L2.3 14l2.2-1.9.1-2.3-2-2.1 2.2-3.4 2.5 1.2 2-.9ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
+  pin:'M6 3h12v18l-6-4-6 4Z', play:'M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z',
+  down:'M6 9l6 6 6-6', left:'M20 12H4m7 7-7-7 7-7', close:'M5 5l14 14M19 5 5 19',
+  full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  cc:'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM10 10a2.6 3 0 1 0 0 4m8-4a2.6 3 0 1 0 0 4',
+  share:'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0M22 5a3 3 0 1 0-6 0 3 3 0 1 0 6 0M22 19a3 3 0 1 0-6 0 3 3 0 1 0 6 0',
+  check:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+  rewind:'M4 2v6h6M4 8a9.6 9.6 0 1 1-1 8',
+  forward:'M20 2v6h-6m6 0a9.6 9.6 0 1 0 1 8'
+};
+function icon(name) {
+  const ten = ['rewind','forward'].includes(name);
+  return `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/>${ten?'<text x="12" y="17" text-anchor="middle" fill="currentColor" stroke="none" font-size="10" font-family="Arial" font-weight="bold">10</text>':''}</svg>`;
+}
+document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
+
+const video = $('film');
+const films = chapters.flatMap(ch=>ch.films.filter(f=>!f.pending).map(f=>({...f,ch})));
+const find = stem=>films.find(f=>f.stem===stem);
+const key = 'comp323.films.v1';
+const state = { times:{}, watched:[], favorites:[], speed:1, auto:false, cc:false };
+let current, favorites=false, startAt=0, timer, stored=true;
+try { Object.assign(state, JSON.parse(localStorage.getItem(key))); } catch { stored=false; }
+function save(){
+  try { localStorage.setItem(key, JSON.stringify(state)); }
+  catch { stored=false; }
+  if(!stored) $('storage').textContent='التخزين المحلي غير متاح. ستبقى التغييرات لهذه الجلسة فقط.';
+}
+function notify(message){
+  $('notice').textContent=message;
+  clearTimeout(timer);
+  timer=setTimeout(()=>$('notice').textContent='',2800);
+}
+const clock = s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const liked = f=>state.favorites.includes(f.stem);
+const seen = f=>state.watched.includes(f.stem);
+const list = ()=>favorites?films.filter(liked):films;
+const next = ()=>list()[list().indexOf(current)+1];
+function toggle(key,flag){
+  state[key]=state[key].filter(x=>x!==current.stem);
+  if(flag) state[key].push(current.stem);
+  save();
+}
+function remember(){
+  if(!current || !video.currentSrc || !video.duration || video.ended || video.error || !$('start').hidden) return;
+  state.times[current.stem]=video.currentTime;
+  state.last=current.stem;
+  save();
+}
+function showProgress(){
+  const count=films.filter(seen).length;
+  $('count').textContent=count+' من '+films.length;
+  const progress=document.querySelector('progress');
+  progress.max=films.length;
+  progress.value=count;
+  document.querySelectorAll('.row').forEach(row=>{
+    const film=find(row.dataset.stem);
+    row.classList.toggle('seen',seen(film));
+    row.querySelector('.track').style.width=Math.min(100,(state.times[film.stem]||0)*100/film.seconds)+'%';
+  });
+}
+function render(){
+  $('saved').setAttribute('aria-pressed',favorites);
+  const empty=!list().length;
+  $('empty').hidden=!empty;
+  $('layout').hidden=empty;
+  $('chapters').querySelectorAll('button').forEach((button,i)=>{
+    button.setAttribute('aria-pressed',!favorites && current.ch===chapters[i]);
+  });
+  if(empty) return;
+  const ch=current.ch;
+  const queue=list().filter(f=>favorites||f.ch===ch);
+  $('label').textContent=favorites?'أفلامك المحفوظة':'الفصل '+ch.name;
+  $('topic').textContent=favorites?'المفضلة':ch.topic;
+  $('total').textContent=clock(queue.reduce((s,f)=>s+f.seconds,0));
+  $('queue').replaceChildren(...queue.map(f=>{
+    const row=document.createElement('button');
+    row.className='row';
+    row.dataset.stem=f.stem;
+    row.setAttribute('aria-current',f===current);
+    row.innerHTML=`<span class="thumb"><img alt="" src="media/${f.stem}.jpg"><span dir="ltr">${clock(f.seconds)}</span><b class="track"></b></span>
+    <span class="line">${f.title}<small>${f===current?'الفيلم الحالي':seen(f)?'تمت المشاهدة':state.times[f.stem]?'تابع من '+clock(state.times[f.stem]):favorites?'الفصل '+f.ch.name:''}</small></span>
+    ${seen(f)?icon('check'):liked(f)?icon('heart'):''}`;
+    row.onclick=()=>{ if(current===f) {toPlayer();play();} else openFilm(f,true); };
+    return row;
+  }));
+  const pending=ch.films.filter(f=>f.pending);
+  $('soon').hidden=favorites||!pending.length;
+  $('soon').querySelector('summary').textContent='قريبًا في هذا الفصل ('+pending.length+')';
+  $('soon').querySelector('ul').replaceChildren(...pending.map(f=>{
+    const item=document.createElement('li'); item.textContent=f.title; return item;
+  }));
+  const later=chapters[chapters.indexOf(ch)+1];
+  $('later').hidden=favorites||!later;
+  if(later){
+    $('later').querySelector('small').textContent='بعده · الفصل '+later.name;
+    $('later').querySelector('strong').textContent=later.topic;
+    $('later').onclick=()=>chapter(later);
+  }
+  $('title').textContent=current.title;
+  $('question').textContent=current.question;
+  $('heart').setAttribute('aria-pressed',liked(current));
+  $('done').setAttribute('aria-pressed',seen(current));
+  $('done').querySelector('span').textContent=seen(current)?'تمت المشاهدة':'شاهدته';
+  $('next').hidden=!next();
+  showProgress();
+}
+function toPlayer(){
+  if($('stage').getBoundingClientRect().top<0) $('stage').scrollIntoView({block:'start'});
+  $('start').hidden ? video.focus({preventScroll:true}) : $('start').focus({preventScroll:true});
+}
+function openFilm(f,autoplay=false,position,write=true){
+  remember();
+  video.pause();
+  current=f;
+  startAt=position ?? state.times[f.stem] ?? 0;
+  $('start').hidden=false;
+  $('start').querySelector('span').textContent=startAt?'متابعة من '+clock(startAt):'';
+  $('start').setAttribute('aria-label','تشغيل '+f.title);
+  $('length').hidden=false;
+  $('length').textContent=clock(f.seconds);
+  $('retry').hidden=true;
+  $('cc').hidden=true;
+  $('soon').open=false;
+  video.controls=false;
+  video.replaceChildren();
+  video.poster='media/'+f.stem+'.jpg';
+  video.setAttribute('aria-label',f.title);
+  video.src='media/'+f.stem+'.mp4';
+  if(f.captions!==false){
+    const track=document.createElement('track');
+    track.kind='captions'; track.label='العربية'; track.srclang='ar';
+    track.src='media/'+f.stem+'.vtt';
+    track.onload=()=>{
+      if(!track.isConnected) return;
+      $('cc').hidden=false;
+      track.track.mode=state.cc?'showing':'hidden';
+      $('cc').setAttribute('aria-pressed',state.cc);
+    };
+    video.append(track);
+    track.track.mode='hidden';
+  }
+  video.defaultPlaybackRate=state.speed;
+  video.load();
+  document.title=f.title+' · أمن وسرية الحاسب';
+  if(write) history.replaceState(null,'','#'+f.stem);
+  render();
+  if(autoplay) {toPlayer();play();}
+}
+function chapter(ch){
+  favorites=false;
+  const first=films.find(f=>f.ch===ch);
+  if(current.ch===ch) render(); else openFilm(first);
+  toPlayer();
+}
+function play(){
+  if(video.error) return;
+  video.controls=true;
+  $('start').hidden=$('length').hidden=true;
+  video.play().catch(error=>{
+    if(error.name==='NotAllowedError') notify('اضغط تشغيل لبدء الفيلم');
+  });
+}
+function seek(seconds){
+  if(!Number.isFinite(video.duration)) return;
+  video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+seconds));
+  if(!$('start').hidden){
+    $('start').hidden=$('length').hidden=true;
+    video.controls=true;
+  }
+}
+video.onloadedmetadata=()=>{
+  video.playbackRate=state.speed;
+  if(startAt && startAt<video.duration-0.5) video.currentTime=startAt;
+};
+video.onerror=()=>{
+  $('retry').hidden=false;
+  $('start').hidden=$('length').hidden=true;
+  video.controls=false;
+};
+video.onplay=()=>{
+  $('start').hidden=$('length').hidden=true;
+  video.controls=true;
+};
+video.onpause=remember;
+video.onseeked=()=>{remember();showProgress();};
+video.ontimeupdate=()=>{
+  if(!video.paused && Math.abs((state.times[current.stem]||0)-video.currentTime)>1){
+    remember();showProgress();
+  }
+};
+video.onended=()=>{
+  delete state.times[current.stem];
+  if(state.last===current.stem) delete state.last;
+  toggle('watched',true);
+  render();
+  if(state.auto && next()) openFilm(next(),true);
+};
+window.addEventListener('pagehide',remember);
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) remember(); });
+$('chapters').replaceChildren(...chapters.map(ch=>{
+  const button=document.createElement('button');
+  button.textContent=ch.name;
+  button.onclick=()=>chapter(ch);
+  return button;
+}));
+$('start').onclick=play;
+$('retry').onclick=()=>openFilm(current,true);
+$('jump').onclick=()=>{ favorites=false; const f=films.find(f=>f.cue!=null); openFilm(f,true,f.cue); };
+$('rewind').onclick=()=>seek(-10);
+$('forward').onclick=()=>seek(10);
+$('next').onclick=()=>openFilm(next(),true);
+$('done').onclick=()=>{
+  toggle('watched',!seen(current));
+  render();
+};
+$('heart').onclick=()=>{
+  toggle('favorites',!liked(current));
+  notify(liked(current)?'أُضيف إلى المفضلة':'أُزيل من المفضلة');
+  if(favorites && list().length) openFilm(list()[0]);
+  else if(favorites) {video.pause();render();}
+  else render();
+};
+$('saved').onclick=()=>{
+  favorites=!favorites;
+  if(!list().length) video.pause();
+  if(list().length && !list().includes(current)) openFilm(list()[0]);
+  else render();
+};
+$('back').onclick=()=>$('saved').click();
+$('speed').value=state.speed+'×';
+$('speed').onchange=()=>{
+  video.playbackRate=state.speed=parseFloat($('speed').value);
+  save();
+};
+$('auto').setAttribute('aria-checked',state.auto);
+$('auto').onclick=()=>{ state.auto=!state.auto; $('auto').setAttribute('aria-checked',state.auto); save(); };
+$('cc').onclick=()=>{
+  if($('cc').hidden) return;
+  const track=video.textTracks[0];
+  state.cc=track.mode!=='showing';
+  track.mode=state.cc?'showing':'hidden';
+  $('cc').setAttribute('aria-pressed',state.cc);
+  save();
+};
+$('full').onclick=async()=>{
+  try {
+    if(document.fullscreenElement) return await document.exitFullscreen();
+    if(!video.controls) play();
+    if(video.requestFullscreen) await video.requestFullscreen();
+    else video.webkitEnterFullscreen();
+  } catch {notify('استخدم زر ملء الشاشة في مشغّل الفيديو');}
+};
+$('share').onclick=async()=>{
+  const url=new URL(location.href);
+  url.search=''; url.hash=current.stem;
+  try {
+    if(navigator.share) await navigator.share({title:current.title,url:url.href});
+    else {await navigator.clipboard.writeText(url.href); notify('نُسخ رابط الفيلم');}
+  } catch(e) {
+    if(e.name==='AbortError') return;
+    const input=$('link').querySelector('input');
+    input.value=url.href; $('link').showModal(); input.select();
+  }
+};
+$('settings').onclick=()=>{ $('cancel').click(); $('options').showModal(); };
+$('reset').onclick=()=>{ $('confirm').hidden=false; $('reset').hidden=true; $('cancel').focus(); };
+$('cancel').onclick=()=>{ $('confirm').hidden=true; $('reset').hidden=false; };
+$('erase').onclick=()=>{
+  video.pause();
+  $('start').hidden=false;
+  delete state.last; state.times={}; state.watched=[]; save();
+  openFilm(current,false,0);
+  $('options').close();
+  notify('مُسح تقدّم المشاهدة');
+};
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||$('layout').hidden||document.querySelector('dialog[open]')||e.target.matches('select,input')) return;
+  if(e.code==='Space' && e.target.closest('button')) return;
+  const actions={KeyK:()=>video.paused?play():video.pause(),KeyM:()=>video.muted=!video.muted,
+    ArrowRight:()=>seek(10),ArrowLeft:()=>seek(-10),KeyC:()=>$('cc').click(),KeyF:()=>$('full').click()};
+  actions.Space=actions.KeyK;
+  if(Object.hasOwn(actions,e.code)){e.preventDefault();actions[e.code]();}
+});
+window.onhashchange=()=>{
+  const f=find(location.hash.slice(1));
+  if(f){favorites=false;openFilm(f);}
+};
+openFilm(find(location.hash.slice(1))||find(state.last)||films[0],false,undefined,false);
