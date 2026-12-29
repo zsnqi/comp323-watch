@@ -114,10 +114,10 @@ kbd{background:white;padding:0 5px;border:1px solid var(--rule);border-radius:4p
   .bar img{width:34px}
   h1{font-size:19px}
   nav{padding:14px 0;flex-wrap:wrap}
-  nav strong{display:none}
   #chapters{width:100%;justify-content:space-between;gap:0}
-  #jump{position:absolute;top:73px;left:4%;font-size:14px;padding-inline:4px;gap:4px}
-  nav strong{display:block;font-size:14px;line-height:18px}
+  nav{position:relative;padding-top:0;gap:0}
+  #jump{order:-1;font-size:14px;padding-inline:4px;gap:4px}
+  nav strong{order:-2;font-size:14px;line-height:18px}
   #start svg{width:60px;height:60px;padding:17px}
 }
 @media(max-width:520px){
@@ -147,7 +147,7 @@ kbd{background:white;padding:0 5px;border:1px solid var(--rule);border-radius:4p
   #topic{margin-bottom:13px}
   .row{font-size:16px}
 }
-@media(max-width:370px){
+@media(max-width:385px){
   #auto span:last-child,#saved span{display:none}
   #chapters button{padding-inline:4px;font-size:13px}
 }

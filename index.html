@@ -15,7 +15,7 @@
   <div class="wrap bar">
     <img src="mark.svg" width="44" height="48" alt="">
     <div class="brand"><h1>أمن وسرية الحاسب</h1><span dir="ltr">COMP323</span></div>
-    <button id="saved" aria-pressed="false"><i data-i="heart"></i><span>المفضلة</span></button>
+    <button id="saved" aria-label="المفضلة" aria-pressed="false"><i data-i="heart"></i><span>المفضلة</span></button>
     <button id="settings" class="icon" aria-label="إعدادات المشاهدة والاختصارات" title="إعدادات المشاهدة والاختصارات"><i data-i="gear"></i></button>
   </div>
 </header>
@@ -56,12 +56,12 @@
       </div>
     </section>
     <aside aria-labelledby="topic">
-      <div class="asideTop"><span id="label"></span><span id="total"></span></div>
+      <div class="asideTop"><span id="label"></span><span id="total" title="مدة الأفلام المتاحة"></span></div>
       <h2 id="topic"></h2>
       <div id="queue"></div>
       <details id="soon"><summary></summary><ul></ul></details>
       <button id="later"><span><small></small><strong></strong></span><i data-i="left"></i></button>
-      <div class="progress"><span>تقدّمك في المقرر</span><span id="count"></span><progress aria-label="الأفلام المكتملة"></progress></div>
+      <div class="progress"><span>تقدّم المشاهدة</span><span id="count" aria-live="polite"></span><progress aria-label="الأفلام المكتملة"></progress></div>
     </aside>
   </div>
 </main>

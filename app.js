@@ -23,8 +23,22 @@ const films = chapters.flatMap(ch=>ch.films.filter(f=>!f.pending).map(f=>({...f,
 const find = stem=>films.find(f=>f.stem===stem);
 const key = 'comp323.films.v1';
 const state = { times:{}, watched:[], favorites:[], speed:1, auto:false, cc:false };
+const validRate = rate=>Number.isFinite(rate) && rate>=0.0625 && rate<=16;
 let current, favorites=false, startAt=0, timer, stored=true;
-try { Object.assign(state, JSON.parse(localStorage.getItem(key))); } catch { stored=false; }
+try {
+  const saved=JSON.parse(localStorage.getItem(key)) || {};
+  for(const field of ['watched','favorites']){
+    if(Array.isArray(saved[field])) state[field]=saved[field].filter(find);
+  }
+  for(const f of films){
+    const time=saved.times?.[f.stem];
+    if(Number.isFinite(time) && time>0 && time<f.seconds-.5) state.times[f.stem]=time;
+  }
+  if(find(saved.last) && state.times[saved.last]) state.last=saved.last;
+  if(validRate(saved.speed)) state.speed=saved.speed;
+  state.auto=saved.auto===true;
+  state.cc=saved.cc===true;
+} catch { stored=false; }
 function save(){
   try { localStorage.setItem(key, JSON.stringify(state)); }
   catch { stored=false; }
@@ -45,21 +59,32 @@ function toggle(key,flag){
   if(flag) state[key].push(current.stem);
   save();
 }
+function clearPosition(){
+  delete state.times[current.stem];
+  if(state.last===current.stem) delete state.last;
+}
+// Catalog durations are rounded. Only the loaded video can confirm the final second.
+const resumable = time=>time>0 && video.duration-time>=1;
 function remember(){
-  if(!current || !video.currentSrc || !video.duration || video.ended || video.error || !$('start').hidden) return;
-  state.times[current.stem]=video.currentTime;
-  state.last=current.stem;
+  if(!current || !video.currentSrc || !video.duration || video.ended || video.error || !$('start').hidden || video.readyState<1) return;
+  if(resumable(video.currentTime)){
+    state.times[current.stem]=video.currentTime;
+    state.last=current.stem;
+  } else {
+    if(!(current.stem in state.times) && state.last!==current.stem) return;
+    clearPosition();
+  }
   save();
 }
 function showProgress(){
   const count=films.filter(seen).length;
-  $('count').textContent=count+' من '+films.length;
+  const countText=count+' من '+films.length;
+  if($('count').textContent!==countText) $('count').textContent=countText;
   const progress=document.querySelector('progress');
   progress.max=films.length;
   progress.value=count;
   document.querySelectorAll('.row').forEach(row=>{
     const film=find(row.dataset.stem);
-    row.classList.toggle('seen',seen(film));
     row.querySelector('.track').style.width=Math.min(100,(state.times[film.stem]||0)*100/film.seconds)+'%';
   });
 }
@@ -80,6 +105,7 @@ function render(){
   $('queue').replaceChildren(...queue.map(f=>{
     const row=document.createElement('button');
     row.className='row';
+    row.classList.toggle('seen',seen(f));
     row.dataset.stem=f.stem;
     row.setAttribute('aria-current',f===current);
     row.innerHTML=`<span class="thumb"><img alt="" src="media/${f.stem}.jpg"><span dir="ltr">${clock(f.seconds)}</span><b class="track"></b></span>
@@ -104,6 +130,7 @@ function render(){
   $('title').textContent=current.title;
   $('question').textContent=current.question;
   $('heart').setAttribute('aria-pressed',liked(current));
+  $('heart').title=liked(current)?'إزالة من المفضلة':'أضف إلى المفضلة';
   $('done').setAttribute('aria-pressed',seen(current));
   $('done').querySelector('span').textContent=seen(current)?'تمت المشاهدة':'شاهدته';
   $('next').hidden=!next();
@@ -119,7 +146,7 @@ function openFilm(f,autoplay=false,position,write=true){
   current=f;
   startAt=position ?? state.times[f.stem] ?? 0;
   $('start').hidden=false;
-  $('start').querySelector('span').textContent=startAt?'متابعة من '+clock(startAt):'';
+  $('start').querySelector('span').textContent='';
   $('start').setAttribute('aria-label','تشغيل '+f.title);
   $('length').hidden=false;
   $('length').textContent=clock(f.seconds);
@@ -138,14 +165,13 @@ function openFilm(f,autoplay=false,position,write=true){
     track.onload=()=>{
       if(!track.isConnected) return;
       $('cc').hidden=false;
-      track.track.mode=state.cc?'showing':'hidden';
-      $('cc').setAttribute('aria-pressed',state.cc);
+      syncCaptions();
     };
     video.append(track);
-    track.track.mode='hidden';
   }
   video.defaultPlaybackRate=state.speed;
   video.load();
+  if(video.textTracks.length) video.textTracks[0].mode=state.cc?'showing':'hidden';
   document.title=f.title+' · أمن وسرية الحاسب';
   if(write) history.replaceState(null,'','#'+f.stem);
   render();
@@ -161,6 +187,7 @@ function play(){
   if(video.error) return;
   video.controls=true;
   $('start').hidden=$('length').hidden=true;
+  video.focus({preventScroll:true});
   video.play().catch(error=>{
     if(error.name==='NotAllowedError') notify('اضغط تشغيل لبدء الفيلم');
   });
@@ -174,8 +201,18 @@ function seek(seconds){
   }
 }
 video.onloadedmetadata=()=>{
-  video.playbackRate=state.speed;
-  if(startAt && startAt<video.duration-0.5) video.currentTime=startAt;
+  if(video.playbackRate!==state.speed) video.playbackRate=state.speed;
+  if(!startAt) return;
+  if(resumable(startAt)){
+    video.currentTime=startAt;
+    $('start').querySelector('span').textContent='متابعة من '+clock(startAt);
+    $('start').setAttribute('aria-label','متابعة '+current.title+' من '+clock(startAt));
+  } else {
+    startAt=0;
+    clearPosition();
+    save();
+    showProgress();
+  }
 };
 video.onerror=()=>{
   $('retry').hidden=false;
@@ -189,13 +226,13 @@ video.onplay=()=>{
 video.onpause=remember;
 video.onseeked=()=>{remember();showProgress();};
 video.ontimeupdate=()=>{
-  if(!video.paused && Math.abs((state.times[current.stem]||0)-video.currentTime)>1){
+  if(!video.paused && (Math.abs((state.times[current.stem]||0)-video.currentTime)>1 ||
+      (state.times[current.stem] && !resumable(video.currentTime)))){
     remember();showProgress();
   }
 };
 video.onended=()=>{
-  delete state.times[current.stem];
-  if(state.last===current.stem) delete state.last;
+  clearPosition();
   toggle('watched',true);
   render();
   if(state.auto && next()) openFilm(next(),true);
@@ -232,20 +269,46 @@ $('saved').onclick=()=>{
   else render();
 };
 $('back').onclick=()=>$('saved').click();
-$('speed').value=state.speed+'×';
-$('speed').onchange=()=>{
-  video.playbackRate=state.speed=parseFloat($('speed').value);
+function syncSpeed(rate){
+  if(!validRate(rate)) return;
+  const select=$('speed');
+  const value=rate+'×';
+  if(![...select.options].some(option=>option.value===value)){
+    // Native controls can offer speeds outside the site's presets.
+    const option=document.createElement('option');
+    option.value=option.textContent=value;
+    select.append(option);
+  }
+  select.value=value;
+  if(state.speed===rate) return;
+  state.speed=rate;
   save();
+}
+syncSpeed(state.speed);
+video.onratechange=()=>{
+  if(video.readyState>=1) syncSpeed(video.playbackRate);
+};
+$('speed').onchange=()=>{
+  video.playbackRate=parseFloat($('speed').value);
+  syncSpeed(video.playbackRate);
 };
 $('auto').setAttribute('aria-checked',state.auto);
 $('auto').onclick=()=>{ state.auto=!state.auto; $('auto').setAttribute('aria-checked',state.auto); save(); };
+function syncCaptions(){
+  const track=video.textTracks[0];
+  if($('cc').hidden || !track) return;
+  const showing=track.mode==='showing';
+  $('cc').setAttribute('aria-pressed',showing);
+  if(state.cc===showing) return;
+  state.cc=showing;
+  save();
+}
+video.textTracks.onchange=syncCaptions;
 $('cc').onclick=()=>{
   if($('cc').hidden) return;
   const track=video.textTracks[0];
-  state.cc=track.mode!=='showing';
-  track.mode=state.cc?'showing':'hidden';
-  $('cc').setAttribute('aria-pressed',state.cc);
-  save();
+  track.mode=track.mode==='showing'?'hidden':'showing';
+  syncCaptions();
 };
 $('full').onclick=async()=>{
   try {
@@ -267,7 +330,7 @@ $('share').onclick=async()=>{
     input.value=url.href; $('link').showModal(); input.select();
   }
 };
-$('settings').onclick=()=>{ $('cancel').click(); $('options').showModal(); };
+$('settings').onclick=()=>{ video.pause(); $('cancel').click(); $('options').showModal(); };
 $('reset').onclick=()=>{ $('confirm').hidden=false; $('reset').hidden=true; $('cancel').focus(); };
 $('cancel').onclick=()=>{ $('confirm').hidden=true; $('reset').hidden=false; };
 $('erase').onclick=()=>{
@@ -290,4 +353,5 @@ window.onhashchange=()=>{
   const f=find(location.hash.slice(1));
   if(f){favorites=false;openFilm(f);}
 };
+if(!stored) save();
 openFilm(find(location.hash.slice(1))||find(state.last)||films[0],false,undefined,false);
