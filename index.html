@@ -6,9 +6,10 @@
   <meta name="theme-color" content="#fbfaf6">
   <title>أمن وسرية الحاسب · أفلام المراجعة</title>
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="catalog.js"></script>
-  <script defer src="app.js"></script>
+  <meta name="version" content="c4ea4b2a93070867">
+  <link rel="stylesheet" href="style.css?v=c4ea4b2a93070867">
+  <script defer src="catalog.js?v=c4ea4b2a93070867"></script>
+  <script defer src="app.js?v=c4ea4b2a93070867"></script>
 </head>
 <body>
 <header>
@@ -34,13 +35,14 @@
         <span id="length" dir="ltr"></span>
         <button id="retry" hidden>تعذّر تحميل الفيلم. أعد المحاولة</button>
       </div>
+      <div id="captions" lang="ar" dir="rtl" role="status" aria-label="النص المصاحب" aria-live="polite" aria-atomic="true" hidden></div>
       <div class="controls">
         <button class="icon" id="rewind" aria-label="رجوع عشر ثوانٍ" title="رجوع عشر ثوانٍ"><i data-i="rewind"></i></button>
         <button class="icon" id="forward" aria-label="تقديم عشر ثوانٍ" title="تقديم عشر ثوانٍ"><i data-i="forward"></i></button>
         <label class="speed"><select id="speed" aria-label="سرعة التشغيل" dir="ltr">
           <option>0.75×</option><option selected>1×</option><option>1.25×</option><option>1.5×</option><option>1.75×</option><option>2×</option>
         </select><i data-i="down"></i></label>
-        <button id="cc" class="icon" title="النص المصاحب" aria-label="النص المصاحب" aria-pressed="false" hidden><i data-i="cc"></i></button>
+        <button id="cc" class="icon" title="النص المصاحب" aria-label="النص المصاحب" aria-controls="captions" aria-pressed="false" hidden><i data-i="cc"></i></button>
         <button id="full" class="icon" aria-label="ملء الشاشة" title="ملء الشاشة"><i data-i="full"></i></button>
         <button id="auto" role="switch" aria-checked="false" aria-label="تشغيل الفيلم التالي تلقائيًا"><span class="switch"></span><span>تشغيل تلقائي</span></button>
       </div>

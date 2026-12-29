@@ -21,18 +21,33 @@ document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i
 const video = $('film');
 const films = chapters.flatMap(ch=>ch.films.filter(f=>!f.pending).map(f=>({...f,ch})));
 const find = stem=>films.find(f=>f.stem===stem);
-const key = 'comp323.films.v1';
-const state = { times:{}, watched:[], favorites:[], speed:1, auto:false, cc:false };
+const release = document.querySelector('meta[name="version"]').content;
+const media = (f,ext)=>'media/'+f.stem+'.'+ext+'?v='+release;
+const split = ['13A_Account','13B_Movement','13C_Evidence'];
+const legacyStem = '13_Evidence';
+const key = 'comp323.films.v2';
+const cuts = Object.fromEntries(films.map(f=>[f.stem,f.cut || release]));
+const state = { cuts, times:{}, watched:[], favorites:[], speed:1, auto:false, cc:false };
 const validRate = rate=>Number.isFinite(rate) && rate>=0.0625 && rate<=16;
-let current, favorites=false, startAt=0, timer, stored=true;
+let current, favorites=false, startAt=0, timer, stored=true, migrating=false;
 try {
-  const saved=JSON.parse(localStorage.getItem(key)) || {};
+  const savedV2=localStorage.getItem(key);
+  const raw=savedV2 ?? localStorage.getItem('comp323.films.v1');
+  migrating=savedV2===null && raw!==null;
+  const saved=JSON.parse(raw) || {};
   for(const field of ['watched','favorites']){
-    if(Array.isArray(saved[field])) state[field]=saved[field].filter(find);
+    if(!Array.isArray(saved[field])) continue;
+    const stems=saved[field].flatMap(stem=>field==='favorites' && stem===legacyStem ? split : [stem]);
+    state[field]=[...new Set(stems.filter(find))];
   }
   for(const f of films){
-    const time=saved.times?.[f.stem];
-    if(Number.isFinite(time) && time>0 && time<f.seconds-.5) state.times[f.stem]=time;
+    // Only these V1 films retain the original timeline after a 54-frame lead-in.
+    const prior=saved.times?.[f.stem];
+    if(!Number.isFinite(prior) || prior<=0) continue;
+    const sameTimeline=['01_Triad','03_Envelope','04_Factors','06_Malware','07_Availability','08_Detection'];
+    if(migrating ? !sameTimeline.includes(f.stem) : saved.cuts?.[f.stem]!==cuts[f.stem]) continue;
+    const time=prior+(migrating?1.8:0);
+    if(time<f.seconds-.5) state.times[f.stem]=time;
   }
   if(find(saved.last) && state.times[saved.last]) state.last=saved.last;
   if(validRate(saved.speed)) state.speed=saved.speed;
@@ -108,7 +123,7 @@ function render(){
     row.classList.toggle('seen',seen(f));
     row.dataset.stem=f.stem;
     row.setAttribute('aria-current',f===current);
-    row.innerHTML=`<span class="thumb"><img alt="" src="media/${f.stem}.jpg"><span dir="ltr">${clock(f.seconds)}</span><b class="track"></b></span>
+    row.innerHTML=`<span class="thumb"><img alt="" src="${media(f,'jpg')}"><span dir="ltr">${clock(f.seconds)}</span><b class="track"></b></span>
     <span class="line">${f.title}<small>${f===current?'الفيلم الحالي':seen(f)?'تمت المشاهدة':state.times[f.stem]?'تابع من '+clock(state.times[f.stem]):favorites?'الفصل '+f.ch.name:''}</small></span>
     ${seen(f)?icon('check'):liked(f)?icon('heart'):''}`;
     row.onclick=()=>{ if(current===f) {toPlayer();play();} else openFilm(f,true); };
@@ -152,16 +167,18 @@ function openFilm(f,autoplay=false,position,write=true){
   $('length').textContent=clock(f.seconds);
   $('retry').hidden=true;
   $('cc').hidden=true;
+  syncCaptions();
   $('soon').open=false;
   video.controls=false;
   video.replaceChildren();
-  video.poster='media/'+f.stem+'.jpg';
+  video.poster=media(f,'jpg');
   video.setAttribute('aria-label',f.title);
-  video.src='media/'+f.stem+'.mp4';
+  video.src=media(f,'mp4');
   if(f.captions!==false){
     const track=document.createElement('track');
     track.kind='captions'; track.label='العربية'; track.srclang='ar';
-    track.src='media/'+f.stem+'.vtt';
+    track.src=media(f,'vtt');
+    track.oncuechange=renderCaptions;
     track.onload=()=>{
       if(!track.isConnected) return;
       $('cc').hidden=false;
@@ -171,7 +188,7 @@ function openFilm(f,autoplay=false,position,write=true){
   }
   video.defaultPlaybackRate=state.speed;
   video.load();
-  if(video.textTracks.length) video.textTracks[0].mode=state.cc?'showing':'hidden';
+  if(video.textTracks.length) video.textTracks[0].mode='hidden';
   document.title=f.title+' · أمن وسرية الحاسب';
   if(write) history.replaceState(null,'','#'+f.stem);
   render();
@@ -215,6 +232,8 @@ video.onloadedmetadata=()=>{
   }
 };
 video.onerror=()=>{
+  $('cc').hidden=true;
+  syncCaptions();
   $('retry').hidden=false;
   $('start').hidden=$('length').hidden=true;
   video.controls=false;
@@ -224,7 +243,7 @@ video.onplay=()=>{
   video.controls=true;
 };
 video.onpause=remember;
-video.onseeked=()=>{remember();showProgress();};
+video.onseeked=()=>{remember();showProgress();renderCaptions();};
 video.ontimeupdate=()=>{
   if(!video.paused && (Math.abs((state.times[current.stem]||0)-video.currentTime)>1 ||
       (state.times[current.stem] && !resumable(video.currentTime)))){
@@ -294,22 +313,50 @@ $('speed').onchange=()=>{
 };
 $('auto').setAttribute('aria-checked',state.auto);
 $('auto').onclick=()=>{ state.auto=!state.auto; $('auto').setAttribute('aria-checked',state.auto); save(); };
+let webkitFullscreen=false, captionText='';
+const nativeCaptions=()=>document.fullscreenElement===video ||
+  document.webkitFullscreenElement===video || webkitFullscreen;
+function renderCaptions(){
+  const strip=$('captions'), track=video.textTracks[0];
+  strip.hidden=!state.cc || $('cc').hidden || !track || nativeCaptions();
+  const text=strip.hidden?'':Array.from(track.activeCues || [],cue=>cue.text).join('\n');
+  if(text===captionText) return;
+  captionText=text;
+  strip.replaceChildren(...text.split(/\r?\n/).filter(Boolean).map(line=>{
+    const span=document.createElement('span');
+    span.dir='auto';
+    span.lang=/^[^\p{L}]*[a-z]/iu.test(line)?'en':'ar';
+    span.textContent=line;
+    return span;
+  }));
+}
 function syncCaptions(){
   const track=video.textTracks[0];
-  if($('cc').hidden || !track) return;
-  const showing=track.mode==='showing';
-  $('cc').setAttribute('aria-pressed',showing);
-  if(state.cc===showing) return;
-  state.cc=showing;
-  save();
+  const enabled=state.cc && !$('cc').hidden;
+  $('cc').setAttribute('aria-pressed',enabled);
+  if(track && !$('cc').hidden){
+    // Hidden keeps cue timing active without painting over the inline video.
+    const mode=enabled && nativeCaptions()?'showing':'hidden';
+    if(track.mode!==mode) track.mode=mode;
+  }
+  renderCaptions();
 }
-video.textTracks.onchange=syncCaptions;
-$('cc').onclick=()=>{
-  if($('cc').hidden) return;
-  const track=video.textTracks[0];
-  track.mode=track.mode==='showing'?'hidden':'showing';
+function setCaptions(enabled){
+  if(state.cc!==enabled){state.cc=enabled;save();}
   syncCaptions();
+}
+video.textTracks.onchange=()=>{
+  const track=video.textTracks[0];
+  if($('cc').hidden || !track) return;
+  // Inline 'hidden' is our own rendering mode, independent of the CC preference.
+  if(track.mode==='showing') setCaptions(true);
+  else if(track.mode==='disabled' || nativeCaptions()) setCaptions(false);
 };
+$('cc').onclick=()=>{if(!$('cc').hidden) setCaptions(!state.cc);};
+document.addEventListener('fullscreenchange',syncCaptions);
+document.addEventListener('webkitfullscreenchange',syncCaptions);
+video.addEventListener('webkitbeginfullscreen',()=>{webkitFullscreen=true;syncCaptions();});
+video.addEventListener('webkitendfullscreen',()=>{webkitFullscreen=false;syncCaptions();});
 $('full').onclick=async()=>{
   try {
     if(document.fullscreenElement) return await document.exitFullscreen();
@@ -349,9 +396,15 @@ document.addEventListener('keydown',e=>{
   actions.Space=actions.KeyK;
   if(Object.hasOwn(actions,e.code)){e.preventDefault();actions[e.code]();}
 });
+function linkedFilm(){
+  const stem=location.hash.slice(1);
+  if(stem!==legacyStem) return find(stem);
+  history.replaceState(null,'','#'+split[0]);
+  return find(split[0]);
+}
 window.onhashchange=()=>{
-  const f=find(location.hash.slice(1));
+  const f=linkedFilm();
   if(f){favorites=false;openFilm(f);}
 };
-if(!stored) save();
-openFilm(find(location.hash.slice(1))||find(state.last)||films[0],false,undefined,false);
+if(!stored || migrating) save();
+openFilm(linkedFilm()||find(state.last)||films[0],false,undefined,false);

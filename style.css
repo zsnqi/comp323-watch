@@ -35,6 +35,16 @@ nav strong{color:var(--muted)}
 #stage{aspect-ratio:16/9;background:#142723;position:relative;border-radius:19px;overflow:hidden;isolation:isolate;scroll-margin-top:10px}
 video{display:block;width:100%;height:100%;position:absolute;inset:0}
 video::cue{font-family:Plex,Tahoma,sans-serif;background:#101717e6;color:white}
+#captions{
+  display:flex;flex-direction:column;justify-content:center;
+  margin-top:6px;padding:.5em .65em;border-radius:12px;
+  background:var(--ink);color:white;text-align:center;
+  font-size:clamp(1.0625rem,1.55vw,1.25rem);font-weight:600;line-height:1.55;
+  min-height:4.1em;overflow-wrap:anywhere;text-wrap:balance;
+}
+/* Reserve the same number of lines through cue changes and silent gaps. */
+@media(max-width:1220px){#captions{min-height:5.65em}}
+@media(max-width:580px){#captions{min-height:7.2em}}
 #start{position:absolute;inset:0;width:100%;height:100%;flex-direction:column;background:linear-gradient(transparent 68%,#091c2244);color:var(--ink)}
 #start svg{width:76px;height:76px;padding:22px;background:#fffcf3;fill:currentColor;border-radius:50%;box-shadow:0 4px 32px #0004;transition:transform .2s}
 #start:focus-visible{outline-offset:-5px;outline-color:#ffce8d}
